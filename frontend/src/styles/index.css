@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100 font-sans antialiased;
+    margin: 0;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-slate-900;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-600 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-500;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-slate-900/80 backdrop-blur-sm border border-slate-700/50 rounded-2xl;
+  }
+
+  .trust-badge-high {
+    @apply bg-emerald-500/20 text-emerald-400 border border-emerald-500/30;
+  }
+
+  .trust-badge-medium {
+    @apply bg-amber-500/20 text-amber-400 border border-amber-500/30;
+  }
+
+  .trust-badge-low {
+    @apply bg-red-500/20 text-red-400 border border-red-500/30;
+  }
+
+  .btn-primary {
+    @apply bg-medmap-600 hover:bg-medmap-500 text-white font-semibold px-6 py-3 rounded-xl transition-all duration-200 shadow-lg shadow-medmap-900/50;
+  }
+
+  .btn-ghost {
+    @apply bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium px-4 py-2 rounded-lg transition-all duration-200 border border-slate-700/50;
+  }
+
+  .input-field {
+    @apply bg-slate-800/80 border border-slate-700/50 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-3 w-full focus:outline-none focus:border-medmap-500 focus:ring-1 focus:ring-medmap-500/50 transition-all duration-200;
+  }
+}
+
+/* Leaflet map dark mode overrides */
+.leaflet-container {
+  background: #0f172a !important;
+}
+
+.leaflet-tile {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+
+/* Agent thinking panel stream animation */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.cursor-blink::after {
+  content: '▊';
+  animation: blink 1s infinite;
+  color: #0ea5e9;
+}
