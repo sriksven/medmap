@@ -10,11 +10,11 @@ class Settings(BaseSettings):
     databricks_token: str = ""
     databricks_host: str = ""
 
-    # Database
-    database_url: str = "postgresql://postgres:password@localhost:5432/medmap"
+    # Database — defaults to SQLite for local dev, set to Postgres URL in production
+    database_url: str = "sqlite:///./medmap.db"
     redis_url: str = "redis://localhost:6379"
 
-    # Mosaic AI Vector Search
+    # Mosaic AI Vector Search (Databricks)
     vector_search_endpoint: str = ""
     vector_search_index: str = "medmap.hospitals.embeddings"
 

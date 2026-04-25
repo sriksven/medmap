@@ -1,18 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-
-// Mock hospital data for demo — replace with API call
-const MOCK_HOSPITALS = [
-  { id: 1, name: 'AIIMS Patna', lat: 25.612, lng: 85.158, trust_score: 92, city: 'Patna', state: 'Bihar', capabilities: ['ICU', 'Surgery', 'Emergency'] },
-  { id: 2, name: 'Rajendra Memorial Hospital', lat: 25.595, lng: 85.134, trust_score: 71, city: 'Patna', state: 'Bihar', capabilities: ['ICU', 'Emergency'] },
-  { id: 3, name: 'City Hospital Muzaffarpur', lat: 26.120, lng: 85.391, trust_score: 35, city: 'Muzaffarpur', state: 'Bihar', capabilities: ['Emergency'] },
-  { id: 4, name: 'KGMU Lucknow', lat: 26.850, lng: 80.946, trust_score: 95, city: 'Lucknow', state: 'UP', capabilities: ['ICU', 'Surgery', 'Oncology', 'Emergency'] },
-  { id: 5, name: 'District Hospital Bahraich', lat: 27.574, lng: 81.598, trust_score: 28, city: 'Bahraich', state: 'UP', capabilities: [] },
-  { id: 6, name: 'SMS Hospital Jaipur', lat: 26.902, lng: 75.797, trust_score: 88, city: 'Jaipur', state: 'Rajasthan', capabilities: ['ICU', 'Surgery', 'Emergency'] },
-  { id: 7, name: 'District Hospital Sheohar', lat: 26.519, lng: 85.294, trust_score: 18, city: 'Sheohar', state: 'Bihar', capabilities: [] },
-  { id: 8, name: 'Apollo Hospitals Mumbai', lat: 19.076, lng: 72.877, trust_score: 97, city: 'Mumbai', state: 'Maharashtra', capabilities: ['ICU', 'Surgery', 'Oncology', 'Dialysis', 'Emergency'] },
-  { id: 9, name: 'Government Medical College Nagpur', lat: 21.146, lng: 79.088, trust_score: 65, city: 'Nagpur', state: 'Maharashtra', capabilities: ['ICU', 'Surgery'] },
-  { id: 10, name: 'Safdarjung Hospital Delhi', lat: 28.569, lng: 77.207, trust_score: 89, city: 'Delhi', state: 'Delhi', capabilities: ['ICU', 'Surgery', 'Trauma', 'Emergency'] },
-]
+import { getHospitals } from '../utils/api'
 
 const getTrustColor = (score) => {
   if (score >= 75) return '#22c55e'
@@ -20,12 +7,51 @@ const getTrustColor = (score) => {
   return '#ef4444'
 }
 
+const SPECIALTY_TO_CAP = {
+  ICU: 'icu',
+  Surgery: 'surgery',
+  Emergency: 'emergency_24h',
+  Dialysis: 'dialysis',
+  Oncology: 'oncology',
+  NICU: 'nicu',
+  Trauma: 'trauma',
+}
+
 export default function MapDashboard({ trustFilter, specialtyFilter, showDeserts, onSelectHospital }) {
   const mapRef = useRef(null)
   const mapInstance = useRef(null)
   const markersRef = useRef([])
+  const desertLayerRef = useRef(null)
   const [mapReady, setMapReady] = useState(false)
+  const [hospitals, setHospitals] = useState([])
+  const [loading, setLoading] = useState(true)
 
+  // Fetch hospital data from API
+  useEffect(() => {
+    async function load() {
+      setLoading(true)
+      try {
+        const filters = {}
+        if (trustFilter === 'High Trust') filters.trust_tier = 'high'
+        else if (trustFilter === 'Medium Trust') filters.trust_tier = 'medium'
+        else if (trustFilter === 'Low Trust') filters.trust_tier = 'low'
+
+        if (specialtyFilter && specialtyFilter !== 'All Specialties') {
+          filters.specialty = specialtyFilter
+        }
+
+        const data = await getHospitals({ ...filters, limit: 1000 })
+        setHospitals(data.hospitals || data)
+      } catch (err) {
+        console.error('Failed to load hospitals:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+  }, [trustFilter, specialtyFilter])
+
+  // Initialise Leaflet once
   useEffect(() => {
     if (typeof window === 'undefined' || mapInstance.current) return
 
@@ -53,53 +79,104 @@ export default function MapDashboard({ trustFilter, specialtyFilter, showDeserts
     }
   }, [])
 
+  // Re-render markers when data or filters change
   useEffect(() => {
     if (!mapReady || !mapInstance.current) return
 
     import('leaflet').then((L) => {
+      // Clear existing markers
       markersRef.current.forEach((m) => m.remove())
       markersRef.current = []
 
-      const filtered = MOCK_HOSPITALS.filter((h) => {
+      if (desertLayerRef.current) {
+        desertLayerRef.current.forEach((c) => c.remove())
+        desertLayerRef.current = null
+      }
+
+      // Filter hospitals in-memory
+      const capKey = SPECIALTY_TO_CAP[specialtyFilter]
+      const filtered = hospitals.filter((h) => {
+        if (!h.lat && !h.latitude) return false
+
         if (trustFilter === 'High Trust' && h.trust_score < 75) return false
         if (trustFilter === 'Medium Trust' && (h.trust_score < 40 || h.trust_score >= 75)) return false
         if (trustFilter === 'Low Trust' && h.trust_score >= 40) return false
-        if (specialtyFilter !== 'All Specialties' && !h.capabilities.includes(specialtyFilter)) return false
+
+        if (capKey) {
+          const caps = h.capabilities_map || h.capabilities || {}
+          // capabilities_map is {key: bool}, capabilities (list) is string array
+          if (typeof caps === 'object' && !Array.isArray(caps)) {
+            if (!caps[capKey]) return false
+          } else if (Array.isArray(caps)) {
+            if (!caps.includes(specialtyFilter)) return false
+          }
+        }
+
         return true
       })
 
       filtered.forEach((hospital) => {
+        const lat = hospital.lat ?? hospital.latitude
+        const lng = hospital.lng ?? hospital.longitude
+        if (!lat || !lng) return
+
         const color = getTrustColor(hospital.trust_score)
         const icon = L.divIcon({
           className: '',
           html: `<div style="
-            width: 14px; height: 14px; border-radius: 50%;
+            width: 12px; height: 12px; border-radius: 50%;
             background: ${color}; border: 2px solid rgba(255,255,255,0.6);
             box-shadow: 0 0 8px ${color}80, 0 2px 4px rgba(0,0,0,0.5);
             cursor: pointer;
           "></div>`,
-          iconSize: [14, 14],
-          iconAnchor: [7, 7],
+          iconSize: [12, 12],
+          iconAnchor: [6, 6],
         })
 
-        const marker = L.marker([hospital.lat, hospital.lng], { icon })
+        const capList = Array.isArray(hospital.capabilities)
+          ? hospital.capabilities
+          : Object.entries(hospital.capabilities_map || hospital.capabilities || {})
+              .filter(([, v]) => v === true)
+              .map(([k]) => k)
+
+        const marker = L.marker([lat, lng], { icon })
           .addTo(mapInstance.current)
-          .on('click', () => onSelectHospital(hospital))
-          .bindTooltip(hospital.name, { direction: 'top', offset: [0, -8] })
+          .on('click', () => onSelectHospital({
+            ...hospital,
+            capabilities: capList,
+          }))
+          .bindTooltip(`${hospital.name} - ${hospital.trust_score}`, { direction: 'top', offset: [0, -8] })
 
         markersRef.current.push(marker)
       })
+
+      // Desert overlay: heatmap circles for low-trust areas
+      if (showDeserts) {
+        const desertHospitals = hospitals.filter(h => h.trust_score < 40 && (h.lat || h.latitude) && (h.lng || h.longitude))
+        const circles = desertHospitals.slice(0, 200).map((h) => {
+          const lat = h.lat ?? h.latitude
+          const lng = h.lng ?? h.longitude
+          return L.circle([lat, lng], {
+            radius: 25000,
+            color: '#ef4444',
+            fillColor: '#ef4444',
+            fillOpacity: 0.08,
+            weight: 0,
+          }).addTo(mapInstance.current)
+        })
+        desertLayerRef.current = circles
+      }
     })
-  }, [mapReady, trustFilter, specialtyFilter, onSelectHospital])
+  }, [mapReady, hospitals, trustFilter, specialtyFilter, showDeserts, onSelectHospital])
 
   return (
     <div className="relative w-full h-full">
       <div ref={mapRef} className="w-full h-full" />
-      {!mapReady && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-950">
+      {(!mapReady || loading) && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
           <div className="text-center">
             <div className="w-10 h-10 border-2 border-medmap-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-slate-400 text-sm">Loading map…</p>
+            <p className="text-slate-500 text-sm">{loading ? 'Loading facility data...' : 'Loading map...'}</p>
           </div>
         </div>
       )}

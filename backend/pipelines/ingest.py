@@ -16,7 +16,6 @@ For 10,000 records with concurrency=5 and Claude Haiku, expect ~45-60 min.
 Use --llm-extract=false to skip LLM and rely on column parsing only (much faster).
 """
 import argparse
-import asyncio
 import logging
 import sys
 import os
@@ -28,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # Add parent to path when run as module
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from database import AsyncSessionLocal, create_tables
+from database import SessionLocal, init_db
 from models import Hospital
 from agents.extractor import extract_hospital_record, HospitalExtracted
 from agents.trust_scorer import compute_trust_score, get_trust_tier
@@ -113,10 +112,9 @@ def _parse_row_directly(row: pd.Series, row_id: int) -> dict:
     }
 
 
-async def ingest_file(
+def ingest_file(
     file_path: str,
     batch_size: int = 100,
-    concurrency: int = 5,
     use_llm: bool = False,
     limit: int = None,
     clear_existing: bool = False,
@@ -124,25 +122,21 @@ async def ingest_file(
     """Main ingestion entry point."""
     logger.info(f"Loading Excel: {file_path}")
     df = pd.read_excel(file_path, engine="openpyxl")
-    total = len(df)
-    logger.info(f"Loaded {total} rows, columns: {list(df.columns)}")
+    logger.info(f"Loaded {len(df)} rows, columns: {list(df.columns)}")
 
     if limit:
         df = df.head(limit)
         logger.info(f"Limited to {len(df)} rows for this run")
 
-    await create_tables()
+    init_db()
+    session = SessionLocal()
 
-    async with AsyncSessionLocal() as session:
+    try:
         if clear_existing:
-            from sqlalchemy import text
-            await session.execute(text("DELETE FROM hospitals"))
-            await session.commit()
+            session.query(Hospital).delete()
+            session.commit()
             logger.info("Cleared existing records")
 
-        # Batch geocoding (synchronous, fast)
-        rows_as_dicts = [row._asdict() for _, row in df.iterrows()]
-        # Convert to regular dicts
         raw_dicts = [dict(zip(df.columns, row)) for row in df.values]
         geo_coords = batch_geocode_sync([
             {"state": str(r.get("State", r.get("state", ""))), "city": str(r.get("City", r.get("city", "")))}
@@ -150,7 +144,6 @@ async def ingest_file(
         ])
         logger.info(f"Geocoded {sum(1 for lat, lng in geo_coords if lat)} / {len(df)} records")
 
-        # Process in batches
         saved = 0
         errors = 0
 
@@ -164,21 +157,9 @@ async def ingest_file(
 
                 try:
                     raw_text = _excel_row_to_text(row, list(df.columns))
+                    data = _parse_row_directly(row, row_id)
+                    caps = data.get("capabilities", {})
 
-                    if use_llm and settings.anthropic_api_key:
-                        extracted: HospitalExtracted = await extract_hospital_record(
-                            raw_text=raw_text,
-                            record_id=row_id,
-                        )
-                        data = extracted.model_dump()
-                        caps = (data.get("capabilities") or {})
-                        if hasattr(caps, "model_dump"):
-                            caps = caps.model_dump()
-                    else:
-                        data = _parse_row_directly(row, row_id)
-                        caps = data.get("capabilities", {})
-
-                    # Trust scoring
                     from schemas.hospital import HospitalExtracted as HospitalSchema, Capabilities
                     schema_obj = HospitalSchema(
                         name=data.get("name") or f"Record {row_id}",
@@ -196,7 +177,7 @@ async def ingest_file(
 
                     lat, lng = geo_coords[global_i] if global_i < len(geo_coords) else (None, None)
 
-                    hospital = Hospital(
+                    hospitals_to_save.append(Hospital(
                         name=data.get("name") or f"Record {row_id}",
                         city=data.get("city"),
                         district=data.get("district"),
@@ -219,19 +200,20 @@ async def ingest_file(
                         raw_text=raw_text[:2000],
                         extraction_source=f"Row {row_id}: {raw_text[:200]}…",
                         extraction_confidence=data.get("extraction_confidence"),
-                    )
-                    hospitals_to_save.append(hospital)
+                    ))
 
                 except Exception as e:
                     logger.error(f"Row {row_id} failed: {e}")
                     errors += 1
 
             session.add_all(hospitals_to_save)
-            await session.commit()
+            session.commit()
             saved += len(hospitals_to_save)
             logger.info(f"Progress: {saved}/{len(df)} saved ({errors} errors)")
 
         logger.info(f"Ingestion complete: {saved} records saved, {errors} errors")
+    finally:
+        session.close()
 
 
 def main():
@@ -244,14 +226,13 @@ def main():
     parser.add_argument("--clear", action="store_true", help="Clear existing records before ingestion")
     args = parser.parse_args()
 
-    asyncio.run(ingest_file(
+    ingest_file(
         file_path=args.file,
         batch_size=args.batch_size,
-        concurrency=args.concurrency,
         use_llm=args.llm_extract,
         limit=args.limit,
         clear_existing=args.clear,
-    ))
+    )
 
 
 if __name__ == "__main__":

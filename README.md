@@ -1,262 +1,217 @@
-# MedMap — The Reasoning Layer for Indian Healthcare
+# MedMap - Agentic Healthcare Intelligence for India
 
-> *"Find the care. Trust the data. Save the time."*
+> AI-powered search and trust scoring for 10,000 Indian medical facility records.  
+> Built for the Virtue Foundation × Databricks Hackathon.
 
-Built at the **World Bank Youth Summit Hackathon 2025** · Challenge 03: Serving A Nation · Powered by Databricks
-
----
-
-## What is MedMap?
-
-MedMap is an **Agentic Healthcare Intelligence System** that transforms 10,000 unstructured Indian hospital records into a verified, trust-scored, queryable medical map.
-
-It doesn't just search — it **reasons**. It catches contradictions in facility claims, verifies them against real-world web evidence via Tavily, and tells you the truth about what a hospital can actually do.
-
-### The Problem
-
-In India, 70% of the population lives in rural areas where healthcare discovery is broken. Facilities claim capabilities they don't have. Families travel hours to find the wrong care. No system verifies the truth.
-
-A family in rural Bihar travels 4 hours to a hospital claiming "Advanced Surgery." They arrive to find two general physicians and a basic kit. No anesthesiologist. The record wasn't lying — nobody had ever checked it.
-
-**MedMap fixes that.**
-
----
-
-## Features
-
-| Feature | Description |
-|---------|-------------|
-| **Agentic Reasoning** | LangChain + Claude multi-step agent over 10,000 records |
-| **Natural Language Queries** | "Find nearest ICU in Bihar with 24/7 emergency" |
-| **Trust Scorer** | Rule-based contradiction detection (10 rules, 0–100 score) |
-| **Tavily Verification** | Web search triggered for low-trust records (<50 score) |
-| **Interactive Map** | Leaflet map of India, color-coded by trust tier |
-| **Medical Desert Detection** | Districts with no ICU, dialysis, or surgery within 100km |
-| **Policymaker Dashboard** | Aggregate gap analysis, specialty coverage, exportable CSV |
-| **MLflow 3 Tracing** | Every agent step logged — full transparency |
-| **Validator Agent** | Second agent cross-checks primary recommendations |
-
----
-
-## Tech Stack
-
-### Frontend
-- **React + Vite** — Main framework
-- **Tailwind CSS** — Styling (dark mode, glass cards)
-- **Leaflet.js** — Interactive India map
-- **Recharts** — Trust score gauges, bar charts, pie charts
-- **Framer Motion** — Animations and transitions
-
-### Backend
-- **FastAPI** — Python API gateway
-- **LangChain + Claude** — Agentic reasoning pipeline
-- **Pydantic v2** — Structured data validation
-- **PostgreSQL + PostGIS** — Structured hospital data + geospatial queries
-- **Redis** — Response caching
-
-### AI / LLM
-- **Claude claude-3-5-sonnet-20241022** — Extraction, reasoning, trust scoring
-- **Tavily API** — Real-time web verification
-- **OpenAI text-embedding-3-small** — Record embeddings
-
-### Databricks
-- **Mosaic AI Vector Search** — Semantic retrieval over all 10k records
-- **MLflow 3** — Agent observability and tracing
-- **Unity Catalog** — Data governance
-- **Databricks Serverless** — Processing compute
-
----
-
-## Architecture
+## System Architecture
 
 ```
-┌────────────────────────────────────────────────────────┐
-│                  React Frontend                        │
-│  Map Dashboard · Query Interface · Hospital Cards      │
-│  Trust Score Badges · Agent Thinking Panel             │
-└──────────────────────┬─────────────────────────────────┘
-                       │
-┌──────────────────────▼─────────────────────────────────┐
-│                 FastAPI Backend                        │
-│  /api/search  /api/hospitals  /api/dashboard           │
-└────┬──────────────┬─────────────────┬──────────────────┘
-     │              │                 │
-┌────▼──────┐ ┌─────▼──────┐  ┌──────▼────────────────┐
-│ Extraction│ │  Agentic   │  │   Trust Scoring        │
-│ Pipeline  │ │  Reasoner  │  │   Engine               │
-│           │ │            │  │                        │
-│ Claude    │ │ LangChain  │  │ 10 contradiction rules │
-│ Sonnet    │ │ + Claude   │  │ + Tavily verification  │
-└────┬──────┘ └─────┬──────┘  └──────────────────────┬─┘
-     │              │                                 │
-┌────▼──────────────▼─────────────────────────────────▼─┐
-│                    Data Layer                          │
-│  Mosaic AI Vector Search    PostgreSQL / PostGIS       │
-│  MLflow 3 Tracing           Redis Cache                │
-└────────────────────────────────────────────────────────┘
+VF Dataset (10k XLSX)
+        │
+        ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Ingestion Pipeline                                             │
+│  pipelines/ingest.py ──► Claude extraction (optional)          │
+│                     ──► IPHS trust scoring (always)            │
+│                     ──► PIN → lat/lng geocoding                │
+│                     ──► PostgreSQL / SQLite                     │
+└─────────────────────────────────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  FastAPI Backend  (backend/main.py)                            │
+│                                                                 │
+│  POST /api/search      Search agent (keyword + trust + Tavily) │
+│  GET  /api/hospitals   Map data (filtered, geocoded)           │
+│  GET  /api/dashboard/stats   Aggregate policy metrics          │
+└─────────────────────────────────────────────────────────────────┘
+        │
+        ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  React Frontend  (frontend/)                                    │
+│  /           Agentic search + AgentThinkingPanel               │
+│  /map        Leaflet map with trust-colored markers            │
+│  /dashboard  Policymaker charts + underserved districts        │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
----
+## Quick Start
 
-## Trust Scoring System
-
-### Contradiction Rules
-
-| Claim | Missing Evidence | Score Impact |
-|-------|-----------------|-------------|
-| Advanced Surgery | No Anesthesiologist listed | −30 pts |
-| ICU Available | No ventilators/monitors | −25 pts |
-| 24/7 Emergency | No night staff mentioned | −20 pts |
-| Neonatal Care | No NICU equipment | −25 pts |
-| Oncology Dept | No oncologist in staff | −30 pts |
-| NABH Accredited | No accreditation date | −15 pts |
-| Cardiac Surgery | No cath lab listed | −25 pts |
-| Dialysis | No nephrologist listed | −20 pts |
-
-### Trust Tiers
-
-| Score | Badge | Meaning |
-|-------|-------|---------|
-| 75–100 | 🟢 High Trust | Claims consistent with evidence |
-| 40–74 | 🟡 Medium Trust | Minor inconsistencies — verify |
-| 0–39 | 🔴 Low Trust | Contradictions found, Tavily triggered |
-
----
-
-## Setup
-
-### Prerequisites
-- Docker + Docker Compose
-- Node.js 20+
-- Python 3.11+
-
-### Quick Start
+### 1. Backend
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/yourteam/medmap.git
-cd medmap
-
-# 2. Copy environment variables
-cp .env.example .env
-# Fill in your API keys in .env
-
-# 3. Start everything with Docker
-docker-compose up -d
-
-# 4. Frontend runs at http://localhost:5173
-# 5. Backend API at http://localhost:8000
-# 6. API docs at http://localhost:8000/docs
-```
-
-### Local Development (No Docker)
-
-```bash
-# Backend
 cd backend
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload
 
-# Frontend (separate terminal)
+# Install dependencies
+pip install -r requirements.txt
+
+# Configure (copy example and fill in keys)
+cp .env.example .env
+
+# Seed with synthetic data (no Excel file needed for dev)
+python3 -m pipelines.seed_data --count 2000
+
+# OR ingest the real VF dataset
+python3 -m pipelines.ingest --file /path/to/VF_Hackathon_Dataset_India_Large.xlsx
+
+# Start API server
+uvicorn main:app --reload --port 8000
+```
+
+### 2. Frontend
+
+```bash
 cd frontend
 npm install
 npm run dev
+# → http://localhost:5173
 ```
 
-### Run the Data Pipeline
+### 3. Environment Variables
 
 ```bash
-# Upload dataset to Databricks DBFS, then run notebooks in order:
-# databricks/notebooks/01_ingest.py
-# databricks/notebooks/02_extract.py
-# databricks/notebooks/03_embed_index.py
-# databricks/notebooks/04_trust_score.py
+# backend/.env
+ANTHROPIC_API_KEY=sk-ant-...   # for LLM extraction (optional)
+TAVILY_API_KEY=tvly-...         # for web verification of low-trust records
+DATABASE_URL=sqlite:///./medmap.db   # or postgresql://...
 ```
 
----
+```bash
+# frontend/.env
+VITE_USE_MOCK=false             # use real backend (Vite proxy handles /api → :8000)
+```
+
+## Data Sources
+
+| Source | What it provides | How integrated |
+|--------|-----------------|----------------|
+| **VF Dataset** | 10,000 Indian facility records (raw text) | `pipelines/ingest.py` → extracted + scored → DB |
+| **IPHS Standards** | Minimum standards for PHC/CHC/District hospitals | `agents/trust_scorer.py` - 10 contradiction rules |
+| **PIN Code geocoder** | State-based lat/lng assignment | `tools/geocoder.py` → Nominatim fallback |
+| **Tavily** | Web verification for low-trust records (<50 score) | `tools/tavily_tool.py` → triggered during search |
+| **OpenStreetMap** | Map tile rendering | Leaflet in `MapDashboard.jsx` |
+| **NFHS-5 / Census** | District population for desert analysis | Hardcoded known populations in `routers/dashboard.py` |
+
+## Ingesting the VF Excel Dataset
+
+The `ingest.py` pipeline handles any column naming convention:
+
+```bash
+# Fast path: column-based parsing (no Claude, ~1 min for 10k rows)
+python3 -m pipelines.ingest --file VF_Hackathon_Dataset_India_Large.xlsx
+
+# High-accuracy path: Claude extraction + IPHS scoring (~45-60 min)
+python3 -m pipelines.ingest --file VF_Hackathon_Dataset_India_Large.xlsx --llm-extract
+
+# Test with first 100 rows
+python3 -m pipelines.ingest --file dataset.xlsx --limit 100
+
+# Clear and re-ingest
+python3 -m pipelines.ingest --file dataset.xlsx --clear
+```
+
+Column name mapping (case-insensitive, tries multiple variants):
+- Hospital name: `Hospital Name`, `Name`, `Facility Name`, `HospitalName`
+- State: `State`, `state`
+- Beds: `Beds`, `Bed Count`, `Total Beds`, `No. of Beds`
+- ICU: `ICU`, `ICU Available`, `ICU_Available`
+- And many more - see `pipelines/ingest.py:_parse_row_directly()`
+
+## Trust Scoring (IPHS-based)
+
+Every facility is scored 0-100 based on internal contradiction detection:
+
+| Rule | Penalty |
+|------|---------|
+| Claims Surgery but no Anesthesiologist listed | -30 |
+| Claims ICU but no ventilators specified | -25 |
+| Claims Neonatal Care but no NICU equipment | -25 |
+| Claims Oncology but no Oncologist listed | -30 |
+| Claims Cardiac Surgery but no Cath Lab | -25 |
+| Claims 24/7 Emergency but no night staff | -20 |
+| Claims Dialysis but no Nephrologist | -20 |
+| Claims Surgery but no Operation Theatre | -20 |
+| Claims NABH Accreditation but no date | -15 |
+| Claims 200+ beds but no ICU | -15 |
+
+Bonus: +5 for verified accreditation + date, +3 for high extraction confidence.
+
+**Tier mapping:** High (75+) | Medium (40-74) | Low (<40)
+
+## Search Agent Pipeline
+
+```
+Query: "ICU facilities with dialysis in Bihar near AIIMS"
+    │
+    ├─ 1. parse_query()     → {state: "Bihar", specialty: "icu", accreditation: None}
+    ├─ 2. DB filter         → 188 candidates matching Bihar
+    ├─ 3. Capability filter → 47 with ICU=True
+    ├─ 4. Trust sort        → ranked by score
+    ├─ 5. Tavily verify     → triggered for records with score <50
+    └─ 6. Distance rank     → trust × 0.7 + distance_bonus × 0.3
+```
+
+Each step is returned as `agent_steps[]` in the JSON response, which the frontend animates in the AgentThinkingPanel.
+
+## API Reference
+
+### `POST /api/search`
+```json
+{
+  "query": "ICU hospitals in Bihar",
+  "max_results": 10,
+  "lat": 25.6, "lng": 85.1,
+  "min_trust_score": 40
+}
+```
+Returns `{results: [...], total: N, agent_steps: [...]}`.
+
+### `GET /api/hospitals`
+Query params: `state`, `district`, `trust_tier` (high/medium/low), `min_trust`, `specialty`, `lat`, `lng`, `limit`, `offset`
+
+### `GET /api/dashboard/stats`
+Returns trust distribution, state breakdown, specialty coverage gaps, underserved districts.
+
+### `GET /api/dashboard/deserts`
+Returns lat/lng points for low-trust facility heatmap overlay.
 
 ## Project Structure
 
 ```
 medmap/
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── MapDashboard.jsx       # Leaflet India map
-│   │   │   ├── HospitalCard.jsx       # Trust score + capabilities
-│   │   │   ├── TrustScoreBadge.jsx    # Visual trust tier badge
-│   │   │   ├── AgentThinkingPanel.jsx # Real-time reasoning display
-│   │   │   └── SearchBar.jsx          # Natural language query input
-│   │   ├── pages/
-│   │   │   ├── Home.jsx               # Search + results
-│   │   │   ├── Map.jsx                # Full-screen map
-│   │   │   └── Dashboard.jsx          # Policymaker aggregate view
-│   │   └── utils/api.js               # Backend API client
-│   └── package.json
-│
 ├── backend/
-│   ├── main.py                        # FastAPI entry point
-│   ├── config.py                      # Settings (pydantic-settings)
 │   ├── agents/
-│   │   ├── extractor.py               # Claude extraction agent
-│   │   ├── reasoner.py                # LangChain multi-step agent
-│   │   ├── trust_scorer.py            # Rule-based scoring engine
-│   │   └── validator.py               # Validator agent (stretch)
+│   │   ├── extractor.py      # Claude LLM extraction
+│   │   ├── search_agent.py   # Main search pipeline
+│   │   └── trust_scorer.py   # IPHS contradiction rules
 │   ├── pipelines/
-│   │   ├── ingest.py                  # Load + clean Excel data
-│   │   └── embed.py                   # Generate + index embeddings
-│   ├── tools/
-│   │   ├── tavily_search.py           # Web verification
-│   │   ├── vector_search.py           # Mosaic AI retrieval
-│   │   └── db_query.py                # PostgreSQL structured queries
+│   │   ├── ingest.py         # Excel ingestion (VF dataset)
+│   │   └── seed_data.py      # Synthetic data generator
 │   ├── routers/
-│   │   ├── search.py                  # /api/search (+ streaming SSE)
-│   │   ├── hospitals.py               # /api/hospitals
-│   │   └── dashboard.py               # /api/dashboard
-│   └── schemas/hospital.py            # Pydantic models
-│
-├── databricks/
-│   ├── notebooks/
-│   │   ├── 01_ingest.py               # Load Excel → Unity Catalog
-│   │   ├── 02_extract.py              # Claude extraction pipeline
-│   │   ├── 03_embed_index.py          # Embeddings → Vector Search
-│   │   └── 04_trust_score.py          # Contradiction rules + Tavily
-│   └── mlflow_config.py               # Agent tracing setup
-│
-├── data/                              # Place dataset here (gitignored)
-├── docker-compose.yml
-└── .env.example
+│   │   ├── search.py         # POST /search
+│   │   ├── hospitals.py      # GET /hospitals
+│   │   └── dashboard.py      # GET /dashboard/stats
+│   ├── schemas/
+│   │   └── hospital.py       # Pydantic models
+│   ├── tools/
+│   │   ├── tavily_tool.py    # Web verification
+│   │   └── geocoder.py       # PIN → lat/lng
+│   ├── config.py
+│   ├── database.py           # SQLAlchemy setup
+│   ├── models.py             # Hospital ORM model
+│   └── main.py               # FastAPI app
+└── frontend/
+    ├── src/
+    │   ├── components/
+    │   │   ├── AgentThinkingPanel.jsx  # Animated reasoning steps
+    │   │   ├── HospitalCard.jsx
+    │   │   ├── MapDashboard.jsx        # Leaflet map (real API)
+    │   │   └── TrustScoreBadge.jsx
+    │   ├── pages/
+    │   │   ├── Home.jsx      # Agentic search
+    │   │   ├── Map.jsx       # Trust-colored hospital map
+    │   │   └── Dashboard.jsx # Policymaker analytics
+    │   └── utils/
+    │       └── api.js        # Axios client + mock fallback
+    └── package.json
 ```
-
----
-
-## Demo Script
-
-**Total: ~4 minutes**
-
-1. **The Problem** — *"A family in Bihar travels 4 hours to a hospital claiming Advanced Surgery. No anesthesiologist. No ICU. The record wasn't lying — nobody checked it."*
-
-2. **The Query** — Type: *"Find nearest facility in rural Bihar that can perform emergency appendectomy with full-time anesthesiologist"*. Watch the Agent Thinking Panel stream live reasoning steps.
-
-3. **The Trust Score** — *"This hospital claimed Advanced Surgery but listed no anesthesiologist. Trust scorer flagged it. Tavily found no web evidence. Trust score: Red. We saved that family's trip."*
-
-4. **The Map** — *"Zoom out. Every dot is a facility. Dark regions are medical deserts — districts with no ICU within 100km. This is what a health ministry needs to see."*
-
----
-
-## Evaluation Criteria Addressed
-
-| Criterion | Weight | Approach |
-|-----------|--------|----------|
-| Discovery & Verification | 35% | Full extraction + trust scoring + Tavily on all 10k records |
-| IDP Innovation | 30% | LLM + rule-based hybrid, contradiction detection, confidence scoring |
-| Social Impact | 25% | Medical desert mapping, policymaker dashboard |
-| UX & Transparency | 10% | Agent thinking panel, trust breakdowns, map interface |
-
----
-
-## Team
-
-Built at the World Bank Youth Summit Hackathon 2025
-Challenge 03: Serving A Nation — Powered by Databricks

@@ -16,7 +16,7 @@ export default function SearchBar({ query, setQuery, onSearch, isSearching }) {
       animate={{ scale: 1, opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
-      <div className="relative flex items-center glass-card shadow-2xl shadow-slate-950/50 overflow-hidden">
+      <div className="relative flex items-center bg-white border border-gray-300 rounded-2xl shadow-sm hover:border-gray-400 focus-within:border-medmap-500 focus-within:ring-2 focus-within:ring-medmap-500/20 overflow-hidden transition-all duration-200">
         <Search className="absolute left-5 w-5 h-5 text-slate-400 flex-shrink-0" />
         <input
           ref={inputRef}
@@ -24,14 +24,14 @@ export default function SearchBar({ query, setQuery, onSearch, isSearching }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Find a hospital that can... (e.g. emergency appendectomy with anesthesiologist in Bihar)"
-          className="flex-1 bg-transparent text-slate-100 placeholder-slate-500 pl-14 pr-4 py-5 text-base focus:outline-none"
+          placeholder="Describe what you need - specialty, location, condition..."
+          className="flex-1 bg-transparent text-slate-900 placeholder-slate-400 pl-14 pr-4 py-5 text-base focus:outline-none"
           disabled={isSearching}
         />
         {query && !isSearching && (
           <button
             onClick={() => setQuery('')}
-            className="px-3 text-slate-500 hover:text-slate-300 transition-colors"
+            className="px-3 text-slate-400 hover:text-slate-600 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -39,12 +39,12 @@ export default function SearchBar({ query, setQuery, onSearch, isSearching }) {
         <button
           onClick={() => onSearch()}
           disabled={isSearching || !query.trim()}
-          className="flex items-center gap-2 bg-medmap-600 hover:bg-medmap-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-semibold px-6 py-5 transition-all duration-200 text-sm"
+          className="flex items-center gap-2 bg-medmap-600 hover:bg-medmap-700 disabled:bg-gray-200 disabled:text-gray-400 text-white font-semibold px-7 py-5 transition-all duration-200 text-sm"
         >
           {isSearching ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span className="hidden sm:block">Reasoning…</span>
+              <span className="hidden sm:block">Searching...</span>
             </>
           ) : (
             <>

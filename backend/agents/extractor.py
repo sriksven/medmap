@@ -1,12 +1,12 @@
 """
 LLM-powered extraction agent that converts unstructured hospital records
-into structured HospitalExtracted objects using Claude.
+into structured HospitalExtracted objects using OpenAI.
 """
 import json
 import logging
 from typing import Optional
 
-from anthropic import AsyncAnthropic
+from openai import AsyncOpenAI
 
 from schemas.hospital import HospitalExtracted, Capabilities
 from config import settings
@@ -61,30 +61,26 @@ Return ONLY valid JSON. No explanations."""
 async def extract_hospital_record(
     raw_text: str,
     record_id: Optional[int] = None,
-    client: Optional[AsyncAnthropic] = None,
+    client: Optional[AsyncOpenAI] = None,
 ) -> HospitalExtracted:
     """
-    Extract structured data from a raw hospital record using Claude.
+    Extract structured data from a raw hospital record using GPT-4o.
     Falls back to empty structure if extraction fails.
     """
     if client is None:
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        client = AsyncOpenAI(api_key=settings.openai_api_key)
 
     try:
         prompt = EXTRACTION_PROMPT.format(record=raw_text[:3000])
 
-        message = await client.messages.create(
-            model="claude-3-5-sonnet-20241022",
+        response = await client.chat.completions.create(
+            model="gpt-4o",
             max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"},
         )
 
-        raw_json = message.content[0].text.strip()
-        if raw_json.startswith("```"):
-            raw_json = raw_json.split("```")[1]
-            if raw_json.startswith("json"):
-                raw_json = raw_json[4:]
-        raw_json = raw_json.strip()
+        raw_json = response.choices[0].message.content.strip()
 
         data = json.loads(raw_json)
 
@@ -103,7 +99,6 @@ async def extract_hospital_record(
 
     except Exception as e:
         logger.error(f"Extraction failed for record {record_id}: {e}")
-        # Return minimal structure so pipeline continues
         return HospitalExtracted(
             name=f"Record {record_id}" if record_id else "Unknown",
             raw_text=raw_text,
@@ -113,7 +108,7 @@ async def extract_hospital_record(
 
 async def batch_extract(
     records: list[dict],
-    client: Optional[AsyncAnthropic] = None,
+    client: Optional[AsyncOpenAI] = None,
     concurrency: int = 5,
 ) -> list[HospitalExtracted]:
     """
@@ -123,7 +118,7 @@ async def batch_extract(
     from asyncio import Semaphore
 
     if client is None:
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        client = AsyncOpenAI(api_key=settings.openai_api_key)
 
     semaphore = Semaphore(concurrency)
 

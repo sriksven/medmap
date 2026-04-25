@@ -27,6 +27,8 @@ frontend/.vite/
 data/*.xlsx
 data/*.csv
 data/*.parquet
+data/*.db
+*.db
 
 # IDE
 .DS_Store

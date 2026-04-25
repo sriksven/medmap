@@ -3,19 +3,32 @@ uvicorn[standard]==0.32.1
 pydantic==2.10.3
 pydantic-settings==2.6.1
 python-dotenv==1.0.1
+
+# LLM / AI
 langchain==0.3.9
-langchain-anthropic==0.3.1
+langchain-openai==0.2.14
 langchain-community==0.3.9
-anthropic==0.40.0
+openai==1.57.4
 tavily-python==0.5.0
+
+# Database
 sqlalchemy==2.0.36
+aiosqlite==0.20.0
+asyncpg==0.30.0
 psycopg2-binary==2.9.10
 alembic==1.14.0
+
+# Cache
 redis==5.2.1
-mlflow==2.19.0
-openai==1.57.4
+
+# Data processing
 pandas==2.2.3
 openpyxl==3.1.5
-httpx==0.28.0
 numpy==2.2.0
 scikit-learn==1.5.2
+
+# Observability
+mlflow==2.19.0
+
+# HTTP
+httpx==0.28.0

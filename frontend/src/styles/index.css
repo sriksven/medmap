@@ -7,8 +7,12 @@
     box-sizing: border-box;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-slate-950 text-slate-100 font-sans antialiased;
+    @apply bg-white text-slate-900 font-sans antialiased;
     margin: 0;
   }
 
@@ -18,58 +22,71 @@
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-slate-900;
+    @apply bg-gray-100;
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-slate-600 rounded-full;
+    @apply bg-gray-300 rounded-full;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-500;
+    @apply bg-gray-400;
   }
 }
 
 @layer components {
+  .card {
+    @apply bg-white border border-gray-200 rounded-2xl shadow-sm;
+  }
+
+  .card-muted {
+    @apply bg-gray-50 border border-gray-200 rounded-2xl;
+  }
+
+  /* Keep glass-card for any remaining references */
   .glass-card {
-    @apply bg-slate-900/80 backdrop-blur-sm border border-slate-700/50 rounded-2xl;
+    @apply bg-white border border-gray-200 rounded-2xl shadow-sm;
   }
 
   .trust-badge-high {
-    @apply bg-emerald-500/20 text-emerald-400 border border-emerald-500/30;
+    @apply bg-emerald-50 text-emerald-700 border border-emerald-200;
   }
 
   .trust-badge-medium {
-    @apply bg-amber-500/20 text-amber-400 border border-amber-500/30;
+    @apply bg-amber-50 text-amber-700 border border-amber-200;
   }
 
   .trust-badge-low {
-    @apply bg-red-500/20 text-red-400 border border-red-500/30;
+    @apply bg-red-50 text-red-700 border border-red-200;
   }
 
   .btn-primary {
-    @apply bg-medmap-600 hover:bg-medmap-500 text-white font-semibold px-6 py-3 rounded-xl transition-all duration-200 shadow-lg shadow-medmap-900/50;
+    @apply bg-medmap-600 hover:bg-medmap-700 text-white font-semibold px-6 py-3 rounded-xl transition-all duration-200 shadow-sm;
   }
 
   .btn-ghost {
-    @apply bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium px-4 py-2 rounded-lg transition-all duration-200 border border-slate-700/50;
+    @apply bg-white hover:bg-gray-50 text-slate-700 font-medium px-4 py-2 rounded-lg transition-all duration-200 border border-gray-200;
   }
 
   .input-field {
-    @apply bg-slate-800/80 border border-slate-700/50 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-3 w-full focus:outline-none focus:border-medmap-500 focus:ring-1 focus:ring-medmap-500/50 transition-all duration-200;
+    @apply bg-white border border-gray-300 text-slate-900 placeholder-slate-400 rounded-xl px-4 py-3 w-full focus:outline-none focus:border-medmap-500 focus:ring-2 focus:ring-medmap-500/20 transition-all duration-200;
+  }
+
+  .section-label {
+    @apply text-xs font-semibold tracking-widest uppercase text-medmap-600;
   }
 }
 
-/* Leaflet map dark mode overrides */
+/* Leaflet map */
 .leaflet-container {
-  background: #0f172a !important;
+  background: #f8fafc !important;
 }
 
-.leaflet-tile {
-  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+.leaflet-control-attribution {
+  font-size: 10px !important;
 }
 
-/* Agent thinking panel stream animation */
+/* Agent thinking cursor blink */
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
@@ -78,5 +95,21 @@
 .cursor-blink::after {
   content: '▊';
   animation: blink 1s infinite;
-  color: #0ea5e9;
+  color: #0284c7;
+}
+
+/* Scroll reveal utility */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.5s ease-out forwards;
 }

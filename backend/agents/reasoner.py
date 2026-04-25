@@ -1,11 +1,11 @@
 """
 Multi-step reasoning agent that handles complex natural language healthcare queries.
-Uses LangChain with Claude as the backbone and custom tools.
+Uses LangChain with GPT-4o as the backbone and custom tools.
 """
 import logging
 from typing import AsyncIterator, List
 
-from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain.tools import tool
@@ -42,7 +42,6 @@ Format your final answer as a structured list of facilities with trust scores.""
 @tool
 def vector_search(query: str, top_k: int = 20) -> str:
     """Semantic search over the hospital vector index. Returns relevant facility IDs and summaries."""
-    # In production: call Databricks Mosaic AI Vector Search
     return f"Found {top_k} semantically relevant records for: '{query}'"
 
 
@@ -54,7 +53,7 @@ def structured_lookup(
     has_icu: bool = False,
     emergency_24h: bool = False,
 ) -> str:
-    """Filter hospitals by structured attributes in PostgreSQL."""
+    """Filter hospitals by structured attributes in the database."""
     filters = []
     if state:
         filters.append(f"state='{state}'")
@@ -84,7 +83,6 @@ def trust_scorer_tool(facility_id: int) -> str:
 @tool
 def tavily_search(query: str) -> str:
     """Search the web to verify hospital claims via Tavily API."""
-    # In production: call Tavily API
     return f"Web search results for: '{query}'"
 
 
@@ -92,9 +90,9 @@ TOOLS = [vector_search, structured_lookup, get_nearby, trust_scorer_tool, tavily
 
 
 def build_agent() -> AgentExecutor:
-    llm = ChatAnthropic(
-        model="claude-3-5-sonnet-20241022",
-        api_key=settings.anthropic_api_key,
+    llm = ChatOpenAI(
+        model="gpt-4o",
+        api_key=settings.openai_api_key,
         temperature=0,
         max_tokens=4096,
     )

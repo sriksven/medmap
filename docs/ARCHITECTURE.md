@@ -1,4 +1,4 @@
-# MedMap — Architecture Reference
+# MedMap - Architecture Reference
 
 > Deep-dive into how each layer fits together. Keep this updated when adding new components.
 
@@ -49,7 +49,7 @@
 
 ---
 
-## Request Flow — Search Query
+## Request Flow - Search Query
 
 ```
 User types: "Find nearest ICU in rural Bihar with 24/7 emergency"
@@ -82,7 +82,7 @@ User types: "Find nearest ICU in rural Bihar with 24/7 emergency"
                               │
                               ▼
               validator.validate_recommendations(top_5)
-              [stretch — secondary contradiction check]
+              [stretch - secondary contradiction check]
                               │
                               ▼
                     SearchResponse {
@@ -137,16 +137,16 @@ HospitalExtracted record
         ▼
   START score = 100
         │
-        ├─ has surgery=True AND no anesthesiologist → −30
-        ├─ has icu=True AND no ventilators → −25
-        ├─ has emergency_24h=True AND no night staff → −20
-        ├─ has nicu=True AND no neonatal equipment → −25
-        ├─ has oncology=True AND no oncologist → −30
-        ├─ has accreditation AND no date → −15
-        ├─ has cardiac_surgery AND no cath lab → −25
-        ├─ has dialysis AND no nephrologist → −20
-        ├─ has surgery AND no operation theatre → −20
-        └─ 200+ beds AND icu=False → −15
+        ├─ has surgery=True AND no anesthesiologist → -30
+        ├─ has icu=True AND no ventilators → -25
+        ├─ has emergency_24h=True AND no night staff → -20
+        ├─ has nicu=True AND no neonatal equipment → -25
+        ├─ has oncology=True AND no oncologist → -30
+        ├─ has accreditation AND no date → -15
+        ├─ has cardiac_surgery AND no cath lab → -25
+        ├─ has dialysis AND no nephrologist → -20
+        ├─ has surgery AND no operation theatre → -20
+        └─ 200+ beds AND icu=False → -15
         │
         ├─ accreditation + date present → +5
         └─ extraction_confidence ≥ 0.9 → +3
@@ -154,15 +154,15 @@ HospitalExtracted record
         ▼
   final_score = clamp(0, score, 100)
         │
-        ├─ ≥ 75 → 🟢 HIGH TRUST
-        ├─ ≥ 40 → 🟡 MEDIUM TRUST
-        └─ < 40 → 🔴 LOW TRUST
+        ├─ >= 75 -> HIGH TRUST
+        ├─ >= 40 -> MEDIUM TRUST
+        └─ < 40 -> LOW TRUST
         │
         ▼ (if score < 50)
   Tavily web verification triggered
         │
         ├─ Positive signals found → +10-15
-        └─ Negative signals found → −15
+        └─ Negative signals found → -15
 ```
 
 ---

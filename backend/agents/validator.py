@@ -2,12 +2,13 @@
 Validator Agent — cross-checks primary agent recommendations against
 medical standards and flags if the primary agent missed contradictions.
 """
+import json
 import logging
 from typing import List
 
-from anthropic import AsyncAnthropic
+from openai import AsyncOpenAI
 
-from schemas.hospital import HospitalResponse, TrustFlag
+from schemas.hospital import HospitalResponse
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -38,18 +39,18 @@ Return JSON:
 
 async def validate_recommendations(
     hospitals: List[HospitalResponse],
-    client: AsyncAnthropic | None = None,
+    client: AsyncOpenAI | None = None,
 ) -> List[HospitalResponse]:
     """
     Run validator agent over primary agent's top recommendations.
     Adjusts trust scores if validator catches additional issues.
     """
-    if not settings.anthropic_api_key:
-        logger.warning("No Anthropic API key — skipping validator agent")
+    if not settings.openai_api_key:
+        logger.warning("No OpenAI API key — skipping validator agent")
         return hospitals
 
     if client is None:
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+        client = AsyncOpenAI(api_key=settings.openai_api_key)
 
     validated = []
     for hospital in hospitals:
@@ -57,14 +58,14 @@ async def validate_recommendations(
             hospital_json = hospital.model_dump_json(indent=2)
             prompt = VALIDATION_PROMPT.format(hospital_json=hospital_json[:2000])
 
-            message = await client.messages.create(
-                model="claude-3-5-haiku-20241022",
+            response = await client.chat.completions.create(
+                model="gpt-4o-mini",
                 max_tokens=512,
                 messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
             )
 
-            import json
-            result = json.loads(message.content[0].text)
+            result = json.loads(response.choices[0].message.content)
 
             if not result.get("validation_passed", True):
                 adjustment = result.get("confidence_adjustment", 0)

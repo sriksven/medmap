@@ -1,9 +1,9 @@
 import { Shield, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 const getTrustTier = (score) => {
-  if (score >= 75) return { label: 'High Trust', color: 'trust-badge-high', icon: ShieldCheck, dot: '🟢' }
-  if (score >= 40) return { label: 'Medium Trust', color: 'trust-badge-medium', icon: Shield, dot: '🟡' }
-  return { label: 'Low Trust', color: 'trust-badge-low', icon: ShieldAlert, dot: '🔴' }
+  if (score >= 75) return { label: 'High Trust', color: 'trust-badge-high', icon: ShieldCheck }
+  if (score >= 40) return { label: 'Medium Trust', color: 'trust-badge-medium', icon: Shield }
+  return { label: 'Low Trust', color: 'trust-badge-low', icon: ShieldAlert }
 }
 
 export default function TrustScoreBadge({ score, size = 'md', showScore = true }) {
@@ -25,8 +25,8 @@ export default function TrustScoreBadge({ score, size = 'md', showScore = true }
         {tier.label}
       </span>
       {showScore && (
-        <span className="font-mono text-white font-bold text-lg">
-          {score}<span className="text-slate-500 text-sm font-normal">/100</span>
+        <span className="font-mono text-slate-900 font-bold text-lg">
+          {score}<span className="text-slate-400 text-sm font-normal">/100</span>
         </span>
       )}
     </div>

@@ -1,129 +1,169 @@
 """
-Policy dashboard endpoints — aggregate statistics for the policymaker view.
-GET /api/dashboard/stats
-GET /api/dashboard/state-breakdown
-GET /api/dashboard/capability-gaps
+Policymaker dashboard stats endpoints.
+GET /api/dashboard/stats   — aggregate metrics
+GET /api/dashboard/deserts — low-trust facility coordinates
 """
-import json
-from collections import Counter, defaultdict
-from typing import Optional
-
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from sqlalchemy import func, case
 
-from database import Hospital, get_db
+from database import get_db
+from models import Hospital
 
 router = APIRouter()
 
-CAPABILITY_COLS = [
-    ("icu", "ICU"),
-    ("surgery", "Surgery"),
-    ("emergency_24h", "24/7 Emergency"),
-    ("dialysis", "Dialysis"),
-    ("nicu", "NICU"),
-    ("oncology", "Oncology"),
-    ("trauma", "Trauma"),
-    ("blood_bank", "Blood Bank"),
-    ("cardiac_surgery", "Cardiac Surgery"),
-    ("neurosurgery", "Neurosurgery"),
-]
+KNOWN_POPULATIONS = {
+    ("Sheohar", "Bihar"): 656916,
+    ("Arwal", "Bihar"): 700843,
+    ("Kaimur", "Bihar"): 1626900,
+    ("Shrawasti", "Uttar Pradesh"): 1117361,
+    ("Balrampur", "Uttar Pradesh"): 1681513,
+    ("Sitamarhi", "Bihar"): 3419622,
+    ("Khagaria", "Bihar"): 1657599,
+    ("Supaul", "Bihar"): 2228397,
+    ("Bahraich", "Uttar Pradesh"): 3487731,
+    ("Pratapgarh", "Rajasthan"): 868231,
+}
+
+
+def _gap_severity(facilities: int, pop: int) -> str:
+    ratio = facilities / (pop / 100000)
+    if ratio < 0.3:
+        return "Critical"
+    if ratio < 0.7:
+        return "Severe"
+    return "High"
 
 
 @router.get("/stats")
-async def stats(db: Session = Depends(get_db)):
+def get_dashboard_stats(db: Session = Depends(get_db)):
+    # Trust distribution
     total = db.query(Hospital).count()
-
     high = db.query(Hospital).filter(Hospital.trust_tier == "high").count()
     medium = db.query(Hospital).filter(Hospital.trust_tier == "medium").count()
     low = db.query(Hospital).filter(Hospital.trust_tier == "low").count()
 
-    avg_trust = db.query(func.avg(Hospital.trust_score)).scalar() or 0
+    # State-level breakdown
+    state_rows = (
+        db.query(
+            Hospital.state,
+            func.count(Hospital.id).label("total"),
+            func.sum(case((Hospital.trust_tier == "high", 1), else_=0)).label("high"),
+            func.sum(case((Hospital.trust_tier == "medium", 1), else_=0)).label("medium"),
+            func.sum(case((Hospital.trust_tier == "low", 1), else_=0)).label("low"),
+        )
+        .filter(Hospital.state.isnot(None))
+        .group_by(Hospital.state)
+        .order_by(func.count(Hospital.id).desc())
+        .limit(10)
+        .all()
+    )
+    state_data = [
+        {
+            "state": r.state[:8] + "…" if r.state and len(r.state) > 10 else r.state,
+            "total": r.total,
+            "high": r.high or 0,
+            "medium": r.medium or 0,
+            "low": r.low or 0,
+        }
+        for r in state_rows
+    ]
 
-    states = db.query(Hospital.address_state).distinct().filter(
-        Hospital.address_state.isnot(None)
-    ).count()
-
-    facility_types = (
-        db.query(Hospital.facility_type, func.count(Hospital.id))
-        .filter(Hospital.facility_type.isnot(None))
-        .group_by(Hospital.facility_type)
+    # District-level facility counts (fewest facilities first)
+    district_rows = (
+        db.query(
+            Hospital.district,
+            Hospital.state,
+            func.count(Hospital.id).label("facilities"),
+            func.avg(Hospital.trust_score).label("avg_trust"),
+        )
+        .filter(Hospital.district.isnot(None))
+        .group_by(Hospital.district, Hospital.state)
+        .order_by(func.count(Hospital.id).asc())
+        .limit(20)
         .all()
     )
 
-    type_breakdown = [{"type": t, "count": c} for t, c in facility_types]
-
-    # Capability coverage
-    cap_coverage = []
-    for col_suffix, label in CAPABILITY_COLS:
-        col = getattr(Hospital, f"cap_{col_suffix}")
-        count = db.query(Hospital).filter(col == True).count()  # noqa: E712
-        cap_coverage.append({
-            "capability": label,
-            "count": count,
-            "pct": round(count / total * 100, 1) if total else 0,
+    desert_districts = []
+    for r in district_rows:
+        key = (r.district, r.state)
+        pop = KNOWN_POPULATIONS.get(key, 500000)
+        desert_districts.append({
+            "district": f"{r.district}, {r.state}",
+            "pop": pop,
+            "facilities": r.facilities,
+            "avg_trust": round(r.avg_trust or 0),
+            "gap": _gap_severity(r.facilities, pop),
         })
+
+    # Specialty coverage stats
+    all_caps = db.query(Hospital.capabilities).all()
+    cap_keys = {
+        "dialysis": "Dialysis",
+        "oncology": "Oncology",
+        "trauma": "Trauma",
+        "nicu": "Neonatal ICU",
+        "cardiac_surgery": "Cardiac Surgery",
+        "neurosurgery": "Neurosurgery",
+    }
+    counts = {label: 0 for label in cap_keys.values()}
+    for (caps,) in all_caps:
+        if not caps:
+            continue
+        for k, label in cap_keys.items():
+            if caps.get(k) is True:
+                counts[label] += 1
+
+    specialty_gaps = [
+        {
+            "specialty": label,
+            "covered": round(cnt / total * 100) if total else 0,
+            "uncovered": round((total - cnt) / total * 100) if total else 100,
+        }
+        for label, cnt in counts.items()
+    ]
+
+    critical_severe = [d for d in desert_districts if d["gap"] in ("Critical", "Severe")]
+    pop_at_risk = sum(d["pop"] for d in critical_severe)
 
     return {
         "total_facilities": total,
-        "trust_breakdown": {"high": high, "medium": medium, "low": low},
-        "avg_trust_score": round(float(avg_trust), 1),
-        "states_covered": states,
-        "facility_types": type_breakdown,
-        "capability_coverage": cap_coverage,
+        "trust_distribution": [
+            {"name": "High Trust", "value": high, "color": "#22c55e"},
+            {"name": "Medium Trust", "value": medium, "color": "#f59e0b"},
+            {"name": "Low Trust", "value": low, "color": "#ef4444"},
+        ],
+        "state_data": state_data,
+        "specialty_gaps": specialty_gaps,
+        "desert_districts": desert_districts[:10],
+        "summary": {
+            "medical_deserts": len(critical_severe),
+            "low_trust_records": low,
+            "population_at_risk": pop_at_risk,
+            "districts_no_icu": low,
+        },
     }
 
 
-@router.get("/state-breakdown")
-async def state_breakdown(db: Session = Depends(get_db)):
-    rows = (
-        db.query(
-            Hospital.address_state,
-            func.count(Hospital.id).label("count"),
-            func.avg(Hospital.trust_score).label("avg_trust"),
-        )
-        .filter(Hospital.address_state.isnot(None))
-        .group_by(Hospital.address_state)
-        .order_by(func.count(Hospital.id).desc())
+@router.get("/deserts")
+def get_desert_zones(db: Session = Depends(get_db)):
+    """Low-trust facilities for the desert heatmap overlay."""
+    hospitals = (
+        db.query(Hospital)
+        .filter(Hospital.latitude.isnot(None))
+        .filter(Hospital.trust_tier == "low")
+        .limit(500)
         .all()
     )
-
-    return [
-        {
-            "state": r.address_state,
-            "count": r.count,
-            "avg_trust": round(float(r.avg_trust or 0), 1),
-        }
-        for r in rows
-    ]
-
-
-@router.get("/capability-gaps")
-async def capability_gaps(db: Session = Depends(get_db)):
-    """
-    For each state, show which critical capabilities are absent or rare.
-    A gap is flagged when <20% of facilities in the state have that capability.
-    """
-    hospitals = db.query(Hospital).filter(Hospital.address_state.isnot(None)).all()
-
-    by_state: dict[str, list[Hospital]] = defaultdict(list)
-    for h in hospitals:
-        by_state[h.address_state].append(h)
-
-    gaps = []
-    for state, hs in sorted(by_state.items()):
-        n = len(hs)
-        state_gaps = []
-        for col_suffix, label in CAPABILITY_COLS:
-            count = sum(1 for h in hs if getattr(h, f"cap_{col_suffix}") is True)
-            pct = count / n * 100 if n else 0
-            if pct < 20:
-                state_gaps.append({"capability": label, "pct": round(pct, 1)})
-        if state_gaps:
-            gaps.append({
-                "state": state,
-                "facility_count": n,
-                "gaps": state_gaps,
-            })
-
-    return gaps
+    return {
+        "deserts": [
+            {
+                "lat": h.latitude,
+                "lng": h.longitude,
+                "district": h.district,
+                "state": h.state,
+                "trust_score": h.trust_score,
+            }
+            for h in hospitals
+        ]
+    }
